@@ -8,15 +8,15 @@ on:
   workflow_dispatch:
     inputs:
       browser_zip:
-        description: URL of a Linux Camoufox zip, or "run:<id>/<artifact>" for a hizura-build artifact
+        description: 'URL of a Linux Camoufox zip, or run:<id>/<artifact> for a hizura-build artifact'
         default: https://github.com/daijro/camoucat/releases/download/v159.0-beta.43/camoufox-159.0-beta.43-lin.x86_64.zip
       configs:
-        description: JSON object of config name -> {pref: value}
+        description: 'JSON object: config name -> {pref: value}'
         default: '{"base": {}}'
       rounds:
         default: "3"
       repeat:
-        description: times the URL list is read in one launch
+        description: 'times the URL list is read in one launch'
         default: "3"
       runner:
         default: ubuntu-24.04
