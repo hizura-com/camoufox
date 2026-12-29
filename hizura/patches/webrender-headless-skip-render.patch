@@ -1,0 +1,37 @@
+diff -ruN a/gfx/webrender_bindings/RenderThread.cpp b/gfx/webrender_bindings/RenderThread.cpp
+--- a/gfx/webrender_bindings/RenderThread.cpp	2026-12-30 00:39:27
++++ b/gfx/webrender_bindings/RenderThread.cpp	2026-12-30 00:39:27
+@@ -897,6 +897,17 @@
+   if (renderer->IsPaused()) {
+     render = false;
+   }
++  // Hizura: a headless window is never looked at, so its frames are updated
++  // but not drawn, as a paused renderer's are: the frame still completes and
++  // the page's refresh timing goes on, but no render targets are allocated or
++  // rasterized. Measured on 8 real pages (Camoufox 159, macOS, 2026-12-30):
++  // WebRender held 1.8 GB of the parent's 1.9 GB, render targets ~870 MB of
++  // it. Screenshots (drawSnapshot) are painted elsewhere; a compositor
++  // readback is still drawn.
++  if (render && aReadbackBuffer.isNothing() && gfxPlatform::IsHeadless() &&
++      StaticPrefs::gfx_webrender_headless_skip_render_AtStartup()) {
++    render = false;
++  }
+   LOG("RenderThread::UpdateAndRender() aWindowId %" PRIx64 " aRender %d",
+       AsUint64(aWindowId), render);
+ 
+diff -ruN a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/StaticPrefList.yaml
+--- a/modules/libpref/init/StaticPrefList.yaml	2026-12-30 00:39:27
++++ b/modules/libpref/init/StaticPrefList.yaml	2026-12-30 00:39:27
+@@ -8831,6 +8831,12 @@
+   value: 2048
+   mirror: once
+ 
++# Hizura: headless windows are updated but not drawn (see RenderThread::UpdateAndRender).
++- name: gfx.webrender.headless-skip-render
++  type: bool
++  value: false
++  mirror: once
++
+ # Whether to use EGL robustness or not.
+ - name: gfx.webrender.prefer-robustness
+   type: bool
