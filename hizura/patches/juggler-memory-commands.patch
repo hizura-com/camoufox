@@ -1,0 +1,55 @@
+diff -ruN a/juggler/protocol/BrowserHandler.js b/juggler/protocol/BrowserHandler.js
+--- a/juggler/protocol/BrowserHandler.js	2026-12-30 00:40:02
++++ b/juggler/protocol/BrowserHandler.js	2026-12-30 00:40:02
+@@ -287,6 +287,32 @@
+     return {cookies};
+   }
+ 
++  // Hizura: what Firefox's memory reporters (about:memory) count in every process,
++  // summed by the first `depth` segments of each path, in bytes (a JSON string).
++  async ['Browser.getMemoryReport']({depth = 3}) {
++    const mgr = Components.classes["@mozilla.org/memory-reporter-manager;1"]
++                          .getService(Components.interfaces.nsIMemoryReporterManager);
++    const out = {};
++    await new Promise(resolve => {
++      mgr.getReports((process, path, kind, units, amount) => {
++        if (units !== Components.interfaces.nsIMemoryReporter.UNITS_BYTES) return;
++        const proc = (process || 'parent').replace(/\s*\(pid \d+.*\)/, '');
++        const key = path.split('/').slice(0, depth).join('/');
++        const byProc = out[proc] || (out[proc] = {});
++        byProc[key] = (byProc[key] || 0) + amount;
++      }, null, resolve, null, false);
++    });
++    return {report: JSON.stringify(out)};
++  }
++
++  // Hizura: Firefox's own low-memory response in every process (GC, caches and
++  // WebRender's texture caches dropped): -460 MB for 8 open pages (2026-12-30).
++  async ['Browser.minimizeMemory']() {
++    const mgr = Components.classes["@mozilla.org/memory-reporter-manager;1"]
++                          .getService(Components.interfaces.nsIMemoryReporterManager);
++    await new Promise(resolve => mgr.minimizeMemoryUsage(resolve));
++  }
++
+   async ['Browser.getInfo']() {
+     const version = AppConstants.MOZ_APP_VERSION_DISPLAY;
+     const userAgent = Components.classes["@mozilla.org/network/protocol;1?name=http"]
+diff -ruN a/juggler/protocol/Protocol.js b/juggler/protocol/Protocol.js
+--- a/juggler/protocol/Protocol.js	2026-12-30 00:40:02
++++ b/juggler/protocol/Protocol.js	2026-12-30 00:40:02
+@@ -284,6 +284,15 @@
+         version: t.String,
+       },
+     },
++    'minimizeMemory': {},
++    'getMemoryReport': {
++      params: {
++        depth: t.Optional(t.Number),
++      },
++      returns: {
++        report: t.String,
++      },
++    },
+     'setExtraHTTPHeaders': {
+       params: {
+         browserContextId: t.Optional(t.String),
