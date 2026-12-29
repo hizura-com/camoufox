@@ -1,0 +1,28 @@
+--- a/juggler/pipe/nsRemoteDebuggingPipe.cpp	2026-12-29 17:10:40
++++ b/juggler/pipe/nsRemoteDebuggingPipe.cpp	2026-12-29 17:10:40
+@@ -12,6 +12,8 @@
+ #include <stdio.h>
+ #include <unistd.h>
+ #include <sys/socket.h>
++#include <poll.h>
++#include <errno.h>
+ #endif
+ 
+ #include "mozilla/StaticPtr.h"
+@@ -151,6 +153,16 @@
+   buffer.resize(bufSize);
+   std::vector<char> line;
+   while (!m_terminated) {
++#if !defined(_WIN32)
++    // Stop() wakes a blocked read with shutdown(2), which only works when fd 3 is a socket
++    // (what Playwright's driver passes). With plain pipes or FIFOs the read never returns,
++    // Stop() joins this thread forever and the browser hangs in its quit after
++    // Browser.close. Waiting in poll() with a timeout lets the loop see m_terminated.
++    struct pollfd pfd = {readFD, POLLIN, 0};
++    int ready = poll(&pfd, 1, 200);
++    if (ready == 0 || (ready < 0 && errno == EINTR))
++      continue;
++#endif
+     size_t size = ReadBytes(buffer.data(), bufSize, false);
+     if (!size) {
+       nsCOMPtr<nsIRunnable> runnable = NewRunnableMethod<>(
