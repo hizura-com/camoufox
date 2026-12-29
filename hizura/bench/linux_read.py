@@ -7,6 +7,7 @@ same variable the Blood service reads, so both benches test the same settings.
 """
 import asyncio, json, os, sys, time
 from camoufox.async_api import AsyncCamoufox
+from camoufox import DefaultAddons
 
 async def read(browser, url, sem):
     async with sem:
@@ -26,6 +27,7 @@ async def main():
     urls = open(sys.argv[1]).read().split()
     prefs = json.loads(os.environ.get("BLAZAR_BROWSER_PREFS") or "{}")
     kw = {"headless": True, "firefox_user_prefs": prefs, "geoip": False}
+    if os.environ.get("BLAZAR_BROWSER_UBLOCK", "0") == "0": kw["exclude_addons"] = [DefaultAddons.UBO]  # as the services run
     if os.environ.get("CAMOUFOX_EXECUTABLE"): kw["executable_path"] = os.environ["CAMOUFOX_EXECUTABLE"]
     async with AsyncCamoufox(**kw) as browser:
         sem = asyncio.Semaphore(8)
