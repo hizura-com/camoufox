@@ -13,6 +13,12 @@ on:
       arch:
         description: x86_64, arm64 or i686
         default: arm64
+      ref:
+        description: commit or tag of the browser sources to build (main = newest)
+        default: main
+      tag:
+        description: release number to stamp, e.g. v159.0-beta.43 (empty = the sources' own)
+        default: ""
 
 permissions:
   contents: read
@@ -27,9 +33,23 @@ jobs:
     env:
       BUILD_TARGET: ${{ inputs.target }},${{ inputs.arch }}
     steps:
+      # The sources to build, at `ref`, in the workspace (their own build-host action and ci/).
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
+
+      # Hizura's patches come from this workflow's own commit, which an old `ref` lacks.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          path: .hizura-src
+          persist-credentials: false
+          sparse-checkout: hizura
+
+      - name: Name this release
+        if: inputs.tag != ''
+        run: python3 -m ci.release set-build --tag "${{ inputs.tag }}"
 
       - name: Pin uBlock Origin
         id: ubo
@@ -38,7 +58,7 @@ jobs:
       - name: Add Hizura's patches
         run: |
           shopt -s nullglob
-          for p in hizura/patches/*.patch; do
+          for p in .hizura-src/hizura/patches/*.patch; do
             echo "adding $p"
             cp "$p" "browser/patches/hizura-$(basename "$p")"
           done
@@ -59,12 +79,13 @@ jobs:
       - name: Build
         env:
           CAMOUCAT_UBO: ${{ steps.ubo.outputs.pin }}
+          CAMOUFOX_UBO: ${{ steps.ubo.outputs.pin }}
           CARGO_BUILD_JOBS: "1"
         run: python3 -m ci.run_build --target ${{ inputs.target }} --arch ${{ inputs.arch }}
 
       - name: Upload the package
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: hizura-camoufox-${{ inputs.target }}-${{ inputs.arch }}
+          name: hizura-camoufox-${{ inputs.target }}-${{ inputs.arch }}-${{ inputs.tag || inputs.ref }}
           path: browser/dist/*
           retention-days: 14
