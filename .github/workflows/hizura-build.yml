@@ -1,0 +1,70 @@
+name: Hizura build
+
+# One browser build for one target, on a free runner: the steps upstream's release.yml
+# runs in its build-browser job, without the release plumbing (tags, signing, publishing).
+# Hizura's own patches (hizura/patches/*.patch) are copied into browser/patches/ first.
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: linux, windows or macos
+        default: macos
+      arch:
+        description: x86_64, arm64 or i686
+        default: arm64
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      BUILD_TARGET: ${{ inputs.target }},${{ inputs.arch }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Pin uBlock Origin
+        id: ubo
+        run: python3 browser/scripts/fetch-ubo.py resolve
+
+      - name: Add Hizura's patches
+        run: |
+          shopt -s nullglob
+          for p in hizura/patches/*.patch; do
+            echo "adding $p"
+            cp "$p" "browser/patches/hizura-$(basename "$p")"
+          done
+
+      - uses: ./.github/actions/build-host
+        with:
+          target: ${{ inputs.target }}
+          arch: ${{ inputs.arch }}
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Fetch the font bundle
+        working-directory: browser
+        run: make fonts-extract
+
+      - name: Prepare the source tree
+        run: python3 -m ci.run_prepare
+
+      - name: Build
+        env:
+          CAMOUCAT_UBO: ${{ steps.ubo.outputs.pin }}
+          CARGO_BUILD_JOBS: "1"
+        run: python3 -m ci.run_build --target ${{ inputs.target }} --arch ${{ inputs.arch }}
+
+      - name: Upload the package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: hizura-camoufox-${{ inputs.target }}-${{ inputs.arch }}
+          path: browser/dist/*
+          retention-days: 14
